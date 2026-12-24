@@ -7,11 +7,10 @@ Complete guide to integrating the SonarFit SDK into your iOS and watchOS applica
 Rep detection runs **entirely on-device** — motion sensing and counting happen locally on
 the watch/phone, and detection works **offline**: your API key carries a signed licence the
 SDK verifies locally, so there's no activation call and a first launch with no connection
-still initialises and counts reps. Nothing is sent during a workout.
+still initialises and counts reps.
 
-For billing, the SDK sends an anonymous workout count (no user identity). On the **privacy
-tier** that's an aggregate count with no device identifier. See the
-[README](README.md#what-leaves-the-device) for the breakdown.
+For billing, the SDK sends a summary of each finished workout with no identifier of any kind
+(no device ID, no user ID). See the [README](README.md#usage-summary-for-billing) for the breakdown.
 
 ## How long does it take?
 
@@ -314,6 +313,14 @@ In the pre-built UI, a set closes and the rest countdown starts **when the rep c
 target you configured** (`reps` in `WorkoutConfig`), or when you call `endSetEarly()`. The timer
 runs for `restTime` seconds, pushes a per-second update, and can be paused, resumed or skipped.
 
+The pre-built UI always has a target, and the set closes there. If the lifter carries on, the
+watch keeps counting for a few seconds after the set has closed: each extra rep buzzes, and the
+set's count in `WorkoutResult` (`sets[i].repsCompleted`, `totalRepsCompleted`) and its rep data
+are raised to what the lifter did. The rest timer is not restarted. After the last set of a
+workout the result is handed to your app once the watch has closed that set (a few seconds
+after the last rep, 12 at most), so it includes any extra reps. For a set with no target, use
+headless detection (below) with `goal: .open`.
+
 The SDK does **not** watch for the lifter standing still: there is no idle detection, and nothing
 starts a rest period on its own. If you want rest to begin when someone stops lifting rather than
 when they hit a number, call `endSetEarly()` from your own logic.
@@ -372,7 +379,7 @@ let detection = try SonarFit.startRepDetection(
     exercise: .bicepCurl,          // SonarFit.supportedWatchExercises; others throw .unsupportedExercise
     targetReps: 10,                // required: the set's target from your UI
     onRep: { count in viewModel.reps = count },          // running count, main queue
-    onTargetReached: { viewModel.completeSet() }         // optional auto-complete
+    onTargetReached: { viewModel.completeSet() }         // optional: end the set at the target (your code calls detection.stop())
 )
 
 let result = detection.stop()      // when you decide the set is done
@@ -381,9 +388,23 @@ result.reps                        // the set's rep count — a rep in flight at
 detection.cancel()                 // or discard the set entirely
 ```
 
+**Targets: reaching one, going past it, having none.**
+
+| The set has… | What SonarFit does |
+|---|---|
+| A target (`targetReps: 10`, the same as `goal: .fixed(10)`) | Counts every rep. `onTargetReached` fires once, at 10. |
+| …and you end the set there (as in the example above) | `result.reps` is 10. Nothing after your `stop()` is counted. |
+| …and you leave the set open | The count carries on: 11, 12, … each through `onRep`. `result.reps` is what the lifter did. The set ends when you call `stop()`, or by itself if you pass `onSetEnded` (below). |
+| A range (`goal: .range(lo: 8, hi: 12)`) | `onTargetReached` fires once, at 8. The count carries on, past 12 too if the lifter does. |
+| No target (`goal: .open`) | Counts until you call `stop()`, or until the set ends by itself if you pass `onSetEnded`. `onTargetReached` never fires. |
+
+The target is what the lifter is aiming for. It never adds a rep that was not done, and it never
+changes which movements are counted.
+
 One detection at a time: starting another before `stop()` or `cancel()` throws
-`detectionAlreadyActive`. Supported exercises today: squat, deadlift, bench press, shoulder press,
-bicep curl.
+`detectionAlreadyActive`. Supported exercises: squat, deadlift, bench press, shoulder press,
+bicep curl, bent-over row, lateral raise, front raise and chest fly
+(`SonarFit.supportedWatchExercises` lists them at run time).
 
 **Goals instead of a bare number.** If your programme uses a rep range, or the set has no
 target, pass a goal:
@@ -393,10 +414,10 @@ try SonarFit.startRepDetection(exercise: .squat, goal: .range(lo: 8, hi: 12), on
 try SonarFit.startRepDetection(exercise: .squat, goal: .open, onRep: { … })   // count until stop()
 ```
 
-`.fixed(n)` is identical to `targetReps: n`. With a range, the count keeps climbing past the low
-end and stops at the high end; `onTargetReached` fires at the low end. `.open` counts until you
-stop, or until the set ends by itself if you pass `onSetEnded` (below). The goal tells SonarFit
-when the set is expected to end; it never changes which reps are counted.
+`.fixed(n)` is identical to `targetReps: n`. With a range, `onTargetReached` fires at the low
+end and the count keeps climbing. `.open` counts until you stop, or until the set ends by itself
+if you pass `onSetEnded` (below). The goal tells SonarFit what the lifter is aiming for; it never
+changes which reps are counted, and it is never a ceiling.
 
 **A confidence for every rep, and the set ending by itself.** Two optional closures on the same
 call, for apps that count from their own screen:
@@ -432,6 +453,110 @@ can differ from the running count), `endReason` (`.stopped`, `.rhythm`, `.postur
 `.weightsDown`), `lastRepAt` (seconds after `startedAt` — where a rest timer should start) and
 `repRecords` (every counted rep with its final confidence).
 
+### Rep data: what the lifter did in each rep and each set
+
+After every set SonarFit describes the set rep by rep: how long the lowering and the lifting of
+each rep took, how far the wrist travelled, how fast, where in the movement the top speed came,
+and how long the lifter paused at the turn and between reps. At the end of the workout you get
+every set of each exercise together, with each rep number compared across the sets. It is plain
+JSON (schema `sonarfit.exercise/4`), made to be handed to a coach, human or AI, or read by your
+own rules. Every number is a measurement of what the lifter did; SonarFit does not judge it.
+Apple Watch only. Requires SonarFit 3.0.0.
+
+**On the Watch (headless).** One more optional closure on `startRepDetection`:
+
+```swift
+let detection = try SonarFit.startRepDetection(
+    exercise: .squat, goal: .fixed(5),
+    onRep: { count in viewModel.reps = count },
+    onSetData: { data in
+        // data.exercise, data.setIndex (1-based in the workout)
+        // data.jsonString / data.json / data.dictionary: this set's block
+        coach.send(data.jsonString)
+    }
+)
+```
+
+`stop()` still returns the count straight away. `onSetData` follows about two seconds later (main
+queue, once per set): SonarFit keeps listening for a moment after your `stop()` so the last rep
+is described to its end. A set that SonarFit ended itself (`onSetEnded`) has its data at once. A
+cancelled set has none.
+
+**On the phone.** The same data arrives after each set, with the exercise so far, and once more
+when the workout ends:
+
+```swift
+SonarFit.observeHeadlessDetection { event in
+    switch event {
+    case .setData(let set, let exercise):   // this set, and every set of that exercise so far
+        coach.send(exercise.jsonString)
+    case .workoutData(let exercises):       // one per exercise, in the order first performed
+        save(exercises)
+    default: break
+    }
+}
+```
+
+With SonarFit's own workout screen, `WorkoutResult.exerciseData` holds every set of the
+workout, and `SonarFit.observeRepData { set, exercises in … }` delivers each set as its data is
+ready. The result is handed over once the watch has closed the last set, a few seconds after
+the last rep (12 at most).
+
+**One set.**
+
+```json
+{
+  "setNumber": 1,
+  "firstPhase": "eccentric",
+  "repCount": 5,
+  "restBeforeSeconds": null,
+  "movingSeconds": 8.9,
+  "pausedSeconds": 4.3,
+  "summary": {
+    "concentric": {
+      "durationSeconds": { "firstRepValue": 0.98, "lastRepValue": 0.84, "meanAcrossReps": 0.91 },
+      "averageSpeedMps": { "firstRepValue": 0.60, "lastRepValue": 0.75, "meanAcrossReps": 0.67,
+                           "fastestRep": { "repNumber": 5, "value": 0.75 },
+                           "slowestRep": { "repNumber": 1, "value": 0.60 } }
+    }
+  },
+  "reps": [
+    {
+      "repNumber": 1,
+      "startSecondsIntoSet": 0.0,
+      "eccentric":  { "durationSeconds": 1.16, "distanceMetres": 0.62, "averageSpeedMps": 0.53,
+                      "peakSpeedMps": 1.13, "peakSpeedTimeFraction": 0.63 },
+      "pauseAtTurnSeconds": 0.08,
+      "concentric": { "durationSeconds": 0.98, "distanceMetres": 0.59, "averageSpeedMps": 0.60,
+                      "peakSpeedMps": 0.93, "peakSpeedTimeFraction": 0.38 },
+      "pauseAfterRepSeconds": 1.18
+    }
+  ]
+}
+```
+
+(`summary` is shortened here: it carries every measurement of both halves and the two pauses.)
+
+| Field | Meaning |
+|---|---|
+| `eccentric` / `concentric` | The two halves of a rep: the weight coming back under control, and the lifter working against it. `firstPhase` says which comes first for the exercise (a squat lowers first, a deadlift lifts first). |
+| `durationSeconds` | How long the half took. |
+| `distanceMetres` | How far the wrist travelled, vertically. |
+| `averageSpeedMps`, `peakSpeedMps` | Distance over duration, and the highest speed reached. |
+| `peakSpeedTimeFraction` | When the top speed came: 0 is the start of the half, 1 its end. |
+| `angularTravelDegrees` | The angle the forearm swept (bicep curl, lateral raise, front raise, chest fly). Chest fly reports the arc only: `averageSpeedDegreesPerSecond` and `peakSpeedDegreesPerSecond` in place of the metre fields. |
+| `pauseAtTurnSeconds`, `pauseAfterRepSeconds` | The pause between the two halves, and before the next rep. The last rep of a set has no pause after it. |
+| `startSecondsIntoSet` | When the rep began, counted from the start of the set's first rep. |
+| `restBeforeSeconds` | From the previous set's last rep to this set's first; `null` for the first set. |
+| `cutShort` | `true`, and present only then, on a half the recording did not see finish (the set was stopped while the wrist was still moving). Its numbers are "at least"; it is left out of the set's summary and listed in `cutShortRepNumbers`. |
+
+The exercise block wraps the sets: `{ "schema": "sonarfit.exercise/4", "exercise": "squat",
+"sets": [ … ], "repsAcrossSets": [ … ] }`. `repsAcrossSets` lists each rep number once, with every
+measurement keyed by set (`"set1": 0.98, "set2": 0.88, …`), so "rep 5 of set 4 against rep 5 of
+set 1" is one lookup.
+
+Reps the lifter does past the target are in the data like any other rep.
+
 **If your Watch app does not own a workout session.** Leave the session mode at its default and
 bracket your sets with a headless workout. SonarFit starts its own `HKWorkoutSession` (the
 background wake lock, heart rate, and the Fitness save) and one bracket is one workout:
@@ -456,6 +581,8 @@ SonarFit.observeHeadlessDetection { event in
     case .rep(let count, _):                            …
     case .repEvent(let e):                              … // e.kind, e.at, e.confidence, e.standing
     case .setEnded(let result, _):                      … // result.reps, .endReason, .lastRepAt, .repRecords
+    case .setData(let set, let exercise):               … // rep data: see "Rep data" above
+    case .workoutData(let exercises):                   …
     default: break
     }
 }
@@ -507,6 +634,9 @@ WorkoutType.benchpress
 WorkoutType.shoulderPress
 WorkoutType.bicepCurl
 WorkoutType.row              // bent-over row
+WorkoutType.lateralRaise
+WorkoutType.frontRaise
+WorkoutType.chestFly
 ```
 
 ### Device Types

@@ -6,20 +6,34 @@ Automatic rep counting from motion sensors — for iOS and Apple Watch apps. **O
 
 Add automatic rep counting to any iOS or watchOS app. SonarFit detects and counts exercise reps from Apple Watch or AirPods Pro/Max motion sensors, in real time. Drop in our workout UI, or run it headless and feed the live rep count into your own screens.
 
-- **Apple Watch** — squats, deadlifts, bench press, shoulder press, bicep curls, bent-over rows
+- **Apple Watch** — squats, deadlifts, bench press, shoulder press, bicep curls, bent-over rows, lateral raises, front raises, chest flies
 - **AirPods Pro/Max** — squats, deadlifts
+
+## Rep data
+
+On Apple Watch, every set comes back described rep by rep: how long the lowering and the lifting of each rep took, how far and how fast the wrist travelled, and how long the lifter paused. At the end of the workout you get every set of each exercise together, with each rep compared across the sets. It is plain JSON, made to be handed to a coach, human or AI, or read by your own rules.
+
+```swift
+// Pre-built UI or headless workout: after the workout
+for exercise in result.exerciseData { coach.send(exercise.jsonString) }
+
+// Headless on the Watch: after each set
+try SonarFit.startRepDetection(exercise: .squat, goal: .fixed(5),
+                               onRep: { count in … },
+                               onSetData: { data in coach.send(data.jsonString) })
+```
+
+The format and every field are in the [integration guide](INTEGRATION.md#rep-data-what-the-lifter-did-in-each-rep-and-each-set). Requires SonarFit 3.0.0.
 
 ## On-device & offline
 
-**Detection is 100% on-device.** Motion sensing and rep counting run locally on the watch/phone, and detection has **no network dependency** — it works in a basement gym with no signal, and nothing is sent *during* a workout.
+**Detection is 100% on-device.** Motion sensing and rep counting run locally on the watch/phone, and detection has **no network dependency** — it works in a basement gym with no signal.
 
 **It works offline from the very first launch.** Your API key contains a signed licence the SDK verifies locally — there's no activation call to make. A brand-new install in airplane mode initialises and counts reps. When the device is next online, the licence renews silently in the background (valid 90 days between renewals, so an offline stretch never interrupts anyone).
 
-### What leaves the device
+### Usage summary for billing
 
-For billing, the SDK sends a small, **anonymous** usage summary — a count of workouts plus the SDK version, with an anonymous device identifier so we can count unique users. No names, no accounts, no health data, and nothing during a workout.
-
-> **Privacy-first app?** On the **privacy tier** we drop the device identifier entirely — usage becomes an anonymous **aggregate** count, so nothing identifying a user or device leaves. Ask us to enable it for your account.
+For billing, the SDK sends a small usage summary after each workout: the exercise, its sets and reps, and the SDK version. It carries **no identifier of any kind** — no device ID, no user ID, no names, no accounts, no health data.
 
 ## Quick start — your own UI (headless)
 
