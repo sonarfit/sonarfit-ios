@@ -5,6 +5,15 @@ All notable changes to the SonarFit iOS SDK will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-24
+
+### Added
+- **Rep data.** On Apple Watch, every set is described rep by rep: how long the lowering and the lifting took, how far and how fast, and the pauses between. Each set has a summary, and each rep is compared across the sets of the workout. Plain JSON, ready to hand to a coach, human or AI.
+  - Pre-built UI: `WorkoutResult.exerciseData`, and `SonarFit.observeRepData` as each set finishes.
+  - Headless: `onSetData` on `startRepDetection`; `.setData` and `.workoutData` on `observeHeadlessDetection`.
+  - React Native: `result.exerciseData`. Flutter: `WorkoutResult.exerciseData`, and `setData` / `workoutData` on `headlessEvents`.
+- **Counting past the target.** Reps the lifter does beyond the target are counted and are in the result and the rep data.
+
 ## [2.9.0] - 2026-11-18
 
 ### Added
