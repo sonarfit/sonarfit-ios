@@ -1,7 +1,7 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-let version = "3.0.0"
+let version = "3.1.0"
 let baseURL = "https://github.com/sonarfit/sonarfit-ios/releases/download/v\(version)"
 
 let package = Package(
@@ -22,27 +22,27 @@ let package = Package(
         .binaryTarget(
             name: "SonarFitCore",
             url: "\(baseURL)/SonarFitCore.xcframework.zip",
-            checksum: "52c4ebc1cb6ddc1967d1a3396c39149e896dd2c8e8924f3f52d0397d8b7a8f9a"
+            checksum: "f3df16a345c33256400ac88a640670e09356372f28513da24359abf2e9d4edc0"
         ),
         .binaryTarget(
             name: "SonarFitConnectivity",
             url: "\(baseURL)/SonarFitConnectivity.xcframework.zip",
-            checksum: "1b462eaa1986afb8fc97e2f3e5d3e91351484e2f96e6b8565973afab87e6cacf"
+            checksum: "ed194d8707a3050dd4ee4a01adab71bde331b391ce72ddb7b735eb4fb98b5c22"
         ),
         .binaryTarget(
             name: "SonarFitUI",
             url: "\(baseURL)/SonarFitUI.xcframework.zip",
-            checksum: "4cfa5a42e83933ada2b7f488c8d59f2f82acd355b8ec3d64af28a56d4abd42a6"
+            checksum: "b667b133037546ce6096010b3eb9e31b1bf21454d48b444552278884a796a319"
         ),
         .binaryTarget(
             name: "SonarFitWatchUI",
             url: "\(baseURL)/SonarFitWatchUI.xcframework.zip",
-            checksum: "d59ca7b46b001232227bc2921f713917cc4c8dd347dd754661f280116fe3cd9e"
+            checksum: "bd1dc8ba4e8444b86b8a5b1c0fd2cdb6837c77a41f74be7b72ada214ee39165a"
         ),
         .binaryTarget(
             name: "SonarFitKit",
             url: "\(baseURL)/SonarFitKit.xcframework.zip",
-            checksum: "902f727dfc6aabed24c6232ca466e01d5d401f5f4a799a821d0a821976c2e17c"
+            checksum: "ba612df82c4b3c76092e55d901b476e45fa0087ff6f86b0245fa1479076b5bd0"
         ),
 
         // Wrapper target that declares dependencies
